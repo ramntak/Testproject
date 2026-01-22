@@ -1,4 +1,3 @@
-
 import React, { useMemo } from 'react';
 import { CapitalItem, ProjectScalers, CapitalPurpose } from '../types';
 import { calculateDepreciation } from '../services/financialEngine';
@@ -28,7 +27,8 @@ export const AppendixE2Report: React.FC<Props> = ({ items, structure, project })
       residual: 0
     };
 
-    Object.entries(structure).forEach(([head, subHeads]) => {
+    Object.entries(structure).forEach(([head, val]) => {
+      const subHeads = val as string[];
       const headItems = items.filter(i => i.capitalHead === head);
       
       const subRows = subHeads.map((subHead, sIdx) => {
@@ -93,6 +93,9 @@ export const AppendixE2Report: React.FC<Props> = ({ items, structure, project })
         // Note: This often results in a negative residual equal to the written-down existing assets if New Assets are fully depreciated.
         const residual = totalInv - totalDepr;
 
+        // Presentation: Use capitalSubHead (group name in structure)
+        // For individual item breakdown inside specific report engines, we'd use capitalGroup
+        // But E2 sums up by SubHead.
         return {
             sl: `${slNo}.${sIdx + 1}`,
             name: subHead === 'General' ? head : subHead,

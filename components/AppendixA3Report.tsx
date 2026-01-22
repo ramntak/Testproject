@@ -1,4 +1,3 @@
-
 import React, { useMemo } from 'react';
 import { CapitalItem, ProjectScalers, VariantScalers } from '../types';
 import { Printer } from 'lucide-react';
@@ -7,20 +6,19 @@ interface Props {
   items: CapitalItem[];
   project: ProjectScalers;
   variant: VariantScalers;
+  pmHeads?: string[]; // Optional for backward compatibility, but expected to be passed
 }
 
 const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
-export const AppendixA3Report: React.FC<Props> = ({ items, project, variant }) => {
+export const AppendixA3Report: React.FC<Props> = ({ items, project, variant, pmHeads }) => {
   const projectLife = project.modelVectorLife || 25;
   const phasingYears = Array.from({ length: projectLife }, (_, i) => i + 1);
+  const targetHeads = pmHeads || ['Plant & Machinery'];
 
   const reportData = useMemo(() => {
-    // 1. Filter for "Plant & Machinery" based on Capital Nature
-    const pmItems = items.filter(i => {
-        const nature = (i.capitalNature || '').toUpperCase();
-        return nature.includes('PLANT') || nature.includes('MACHINERY');
-    });
+    // 1. Filter for items matching configured P&M Heads
+    const pmItems = items.filter(i => targetHeads.includes(i.capitalHead));
 
     // 3. Identify and Sort Unique Sub-Heads
     const uniqueSubHeads = Array.from(new Set(pmItems.map(i => i.capitalSubHead))).filter((h): h is string => !!h);
@@ -75,18 +73,15 @@ export const AppendixA3Report: React.FC<Props> = ({ items, project, variant }) =
         };
 
         sectionItems.forEach(item => {
-            let label = item.name || item.capitalSubNature || 'Unclassified';
+            // Presentation Settings Priority: Capital Group > Name > Fallback
+            // capitalGroup corresponds to "Capital Sub-Head" in the UI Form
+            let label = item.capitalGroup || item.name || 'Unclassified';
             
-            // Priority: Group by 'capitalGroup' (Level 3) if provided
-            if (item.capitalGroup) {
-                label = item.capitalGroup;
-            }
-
             if (isHemmStyle) {
-                // HEMM Special Grouping: Group by Cost Center
-                label = item.costCentreId; 
-                if(label === 'OB') label = 'Over Burden';
-                if(label === 'Reclaim') label = 'Reclamation';
+                // HEMM Special Grouping: Group by Cost Center still useful for consolidation in A3?
+                // Actually, usually A3 consolidates strictly by item type or cost center.
+                // Keeping Cost Center for HEMM as it aligns with typical reporting standards for HEMM.
+                label = item.costCentreId || 'Unclassified';
             }
 
             const group = getGroup(label);
@@ -145,7 +140,7 @@ export const AppendixA3Report: React.FC<Props> = ({ items, project, variant }) =
     });
 
     return { sections, grandTotal };
-  }, [items, projectLife]);
+  }, [items, projectLife, targetHeads]);
 
   const { sections, grandTotal } = reportData;
 

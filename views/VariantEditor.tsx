@@ -1,6 +1,5 @@
-
 import React, { useState, useMemo } from 'react';
-import { Table, Truck, Settings, AlertTriangle, X, FileText, LayoutDashboard, ArrowLeft, Save, ChevronRight, BarChart3, FileCheck, RefreshCw, Calculator, TrendingUp, Factory, FileBarChart, History, Scale } from 'lucide-react';
+import { Table, Truck, Settings, AlertTriangle, X, FileText, LayoutDashboard, ArrowLeft, Save, ChevronRight, BarChart3, FileCheck, RefreshCw, Calculator, TrendingUp, Factory, FileBarChart, History, Scale, Repeat } from 'lucide-react';
 
 // Hooks (Controllers)
 import { useCapitalItems } from '../hooks/useCapitalItems';
@@ -23,6 +22,7 @@ import { AppendixA3Report } from '../components/AppendixA3Report';
 import { ITCReport } from '../components/ITCReport'; 
 import { DepreciationReport } from '../components/DepreciationReport';
 import { HemmPlanningView } from './HemmPlanningView'; 
+import { NonHemmPlanningView } from './NonHemmPlanningView';
 import { PMInvestmentReport } from '../components/PMInvestmentReport';
 import { AppendixA31Report } from '../components/AppendixA31Report';
 import { AppendixEReport } from '../components/AppendixEReport';
@@ -38,7 +38,7 @@ interface Props {
 }
 
 export const VariantEditor: React.FC<Props> = ({ project, variant, onSaveVariant, onBack }) => {
-  const [activeTab, setActiveTab] = useState<'settings' | 'capital' | 'hemm_plan' | 'registry' | 'config' | 'inflation' | 'reports_a' | 'reports_a3' | 'reports_a31' | 'reports_e' | 'reports_e2' | 'reports_pm_invest' | 'reports_itc' | 'reports_depr'>('capital');
+  const [activeTab, setActiveTab] = useState<'settings' | 'capital' | 'hemm_plan' | 'non_hemm_plan' | 'registry' | 'config' | 'inflation' | 'reports_a' | 'reports_a3' | 'reports_a31' | 'reports_e' | 'reports_e2' | 'reports_pm_invest' | 'reports_itc' | 'reports_depr'>('capital');
 
   const { items, dispatchItems } = useCapitalItems(variant.capitalItems);
   const { registryItems, addOrUpdateRegistryItem, deleteRegistryItem } = useRegistry(variant.registryItems);
@@ -73,6 +73,7 @@ export const VariantEditor: React.FC<Props> = ({ project, variant, onSaveVariant
   const navItems = [
       { id: 'capital', label: 'Capital Registry', icon: <Table className="w-5 h-5" /> },
       { id: 'hemm_plan', label: 'HEMM Dynamics', icon: <RefreshCw className="w-5 h-5" /> }, 
+      { id: 'non_hemm_plan', label: 'Other Asset Repl.', icon: <Repeat className="w-5 h-5" /> },
       { id: 'registry', label: 'HEMM Master', icon: <Truck className="w-5 h-5" /> },
       { id: 'inflation', label: 'Inflation Mgmt', icon: <TrendingUp className="w-5 h-5" /> },
       { id: 'settings', label: 'Variant Settings', icon: <Settings className="w-5 h-5" /> },
@@ -163,15 +164,16 @@ export const VariantEditor: React.FC<Props> = ({ project, variant, onSaveVariant
                     onReorder={(newOrder) => dispatchStructure({ type: 'REORDER_HEADS', newOrder })}
                 />}
                 {activeTab === 'hemm_plan' && <HemmPlanningView items={items} project={projectScalers} floatEnginePercent={variantScalers.floatEnginePercent} onUpdateItem={(item) => dispatchItems({ type: 'ADD_OR_UPDATE', payload: item })} />}
+                {activeTab === 'non_hemm_plan' && <NonHemmPlanningView items={items} project={projectScalers} onUpdateItem={(item) => dispatchItems({ type: 'ADD_OR_UPDATE', payload: item })} />}
                 {activeTab === 'registry' && <RegistryView items={registryItems} onSave={(item) => addOrUpdateRegistryItem(item)} onDelete={(id) => deleteRegistryItem(id)} />}
                 {activeTab === 'inflation' && <InflationView project={projectScalers} indexes={config.inflationIndexes} inflationSpecs={inflationSpecs} onSave={setInflationSpecs} />}
                 {activeTab === 'config' && <ConfigView config={config} onAdd={(list, value, parent) => dispatchConfig({ type: 'ADD', list, value, parent })} onDelete={(list, value, parent) => dispatchConfig({type: 'DELETE', list, value, parent})} onUpdate={(list, oldVal, newVal, parent) => dispatchConfig({type: 'UPDATE', list, oldValue: oldVal, newValue: newVal, parent})} />}
                 {activeTab === 'reports_a' && <AppendixAReport items={inflatedItems} structure={structure} project={projectScalers} />}
-                {activeTab === 'reports_a3' && <AppendixA3Report items={inflatedItems} project={projectScalers} variant={variantScalers} />}
-                {activeTab === 'reports_a31' && <AppendixA31Report items={inflatedItems} project={projectScalers} />}
+                {activeTab === 'reports_a3' && <AppendixA3Report items={inflatedItems} project={projectScalers} variant={variantScalers} pmHeads={config.plantMachineryHeads} />}
+                {activeTab === 'reports_a31' && <AppendixA31Report items={inflatedItems} project={projectScalers} variant={{...variant, config}} />}
                 {activeTab === 'reports_e' && <AppendixEReport items={inflatedItems} project={projectScalers} />}
                 {activeTab === 'reports_e2' && <AppendixE2Report items={inflatedItems} structure={structure} project={projectScalers} />}
-                {activeTab === 'reports_pm_invest' && <PMInvestmentReport items={inflatedItems} project={projectScalers} />}
+                {activeTab === 'reports_pm_invest' && <PMInvestmentReport items={inflatedItems} project={projectScalers} pmHeads={config.plantMachineryHeads} />}
                 {activeTab === 'reports_itc' && <ITCReport items={inflatedItems} project={projectScalers} />}
                 {activeTab === 'reports_depr' && <DepreciationReport items={inflatedItems} project={projectScalers} />}
             </div>

@@ -1,4 +1,3 @@
-
 import React, { useMemo } from 'react';
 import { CapitalItem, ProjectScalers } from '../types';
 import { Printer, RefreshCw } from 'lucide-react';
@@ -8,20 +7,14 @@ interface Props {
   project: ProjectScalers;
 }
 
-const CC_LABELS: Record<string, string> = {
-    'OB': 'OVER BURDEN',
-    'Coal': 'COAL',
-    'Common': 'COMMON SERVICES',
-    'Reclaim': 'RECLAMATION',
-    'Other': 'OTHERS'
-};
+const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
 export const AppendixEReport: React.FC<Props> = ({ items, project }) => {
   const projectLife = project.modelVectorLife || 25;
   const years = Array.from({ length: projectLife }, (_, i) => i + 1);
 
   const reportData = useMemo(() => {
-    // 1. Filter Items: Must have Replacement Data AND be P&M or Vehicle
+    // 1. Filter Items: Must have Replacement Data AND be P&M or Vehicle or HEMM
     const repItems = items.filter(i => {
         // Check for replacement data existence
         if (!i.replacementVector) return false;
@@ -40,144 +33,169 @@ export const AppendixEReport: React.FC<Props> = ({ items, project }) => {
         return isHemm || isPM || isVehicle;
     });
 
-    // 2. Group Items Dynamically
-    const groups: Record<string, any> = {};
-
-    repItems.forEach(item => {
-        const sub = (item.capitalSubHead || '').toUpperCase();
-        const type = (item.registrySnapshot?.type || '').toUpperCase();
-        const head = (item.capitalHead || '').toUpperCase();
-        const isHemm = sub.includes('HEMM') || type === 'HEMM';
-        
-        let key = '';
-        let label = '';
-        let sortPriority = 0; 
-
-        if (isHemm) {
-            // HEMM -> Group by Cost Center
-            const cc = item.costCentreId || 'Other';
-            key = `HEMM-${cc}`;
-            label = `HEMM - ${CC_LABELS[cc] || cc.toUpperCase()}`;
-            sortPriority = 0;
-        } else if (head.includes('PLANT') && head.includes('MACHINERY')) {
-            // Non-HEMM P&M -> Group by Capital Sub-Head (Detailed)
-            const subHead = item.capitalSubHead || 'Unclassified';
-            key = `PM-${subHead}`;
-            // If SubHead is General, label it as PLANT & MACHINERY to indicate direct Head classification
-            label = subHead === 'General' ? 'PLANT & MACHINERY' : subHead.toUpperCase();
-            sortPriority = 1;
-        } else {
-            // Vehicles (and others that passed filter) -> Group by Capital Head
-            key = `HEAD-${item.capitalHead}`;
-            label = item.capitalHead.toUpperCase();
-            sortPriority = 2;
-        }
-
-        if (!groups[key]) {
-            const g = {
-                id: key,
-                label: label,
-                sortPriority,
-                rows: [] as any[],
-                totals: {
-                    float: {} as Record<number, number>,
-                    cont: {} as Record<number, number>,
-                    grand: {} as Record<number, number>,
-                    totalFloat: 0,
-                    totalCont: 0,
-                    totalGrand: 0
-                }
-            };
-            years.forEach(y => {
-                g.totals.float[y] = 0;
-                g.totals.cont[y] = 0;
-                g.totals.grand[y] = 0;
-            });
-            groups[key] = g;
-        }
-
-        groups[key].rows.push(item);
+    // 2. Identify Sub-Heads (e.g. HEMM, Washery, CHP)
+    const subHeads = Array.from(new Set(repItems.map(i => i.capitalSubHead))).filter(Boolean);
+    
+    // Sort: HEMM first, then others alphabetically
+    subHeads.sort((a, b) => {
+        const aUp = a.toUpperCase();
+        const bUp = b.toUpperCase();
+        const aIsHemm = aUp.includes('HEMM') && !aUp.includes('OTHER');
+        const bIsHemm = bUp.includes('HEMM') && !bUp.includes('OTHER');
+        if (aIsHemm && !bIsHemm) return -1;
+        if (!aIsHemm && bIsHemm) return 1;
+        return a.localeCompare(b);
     });
 
-    // 3. Process each group
-    const processedGroups = Object.values(groups).sort((a, b) => {
-        if (a.sortPriority !== b.sortPriority) return a.sortPriority - b.sortPriority;
-        return a.label.localeCompare(b.label);
-    }).map(g => {
-        
-        const rows = g.rows.map((item: CapitalItem) => {
-            const rowPhasing: Record<number, number> = {}; 
-            let totalQty = 0;
-            let totalBaseAmt = 0;
+    // 3. Build Group Hierarchy
+    const groups = subHeads.map((subHead, idx) => {
+        const sectionItems = repItems.filter(i => i.capitalSubHead === subHead);
+        const subHeadUpper = subHead.toUpperCase();
+        const isHemmType = subHeadUpper.includes('HEMM') && !subHeadUpper.includes('OTHER');
 
-            item.replacementVector?.forEach(vec => {
-                if (vec.year > 0 && vec.year <= projectLife) {
-                    const qty = vec.quantity || 0;
-                    rowPhasing[vec.year] = qty;
-                    totalQty += qty;
-                    
-                    totalBaseAmt += (vec.baseAmount || 0);
+        // Level 2 Grouping: Cost Center (if HEMM) or Single 'Details' group
+        const ccGroups: Record<string, any> = {};
 
-                    // Aggregate Financials for Group Footer
-                    g.totals.float[vec.year] += (vec.floatAmount || 0);
-                    g.totals.cont[vec.year] += (vec.contingencyAmount || 0);
-                    g.totals.grand[vec.year] += vec.amount; // Total Inclusive
+        sectionItems.forEach(item => {
+            let ccKey = isHemmType ? (item.costCentreId || 'Other') : 'General';
+            let ccLabel = isHemmType ? ccKey : 'Details';
 
-                    g.totals.totalFloat += (vec.floatAmount || 0);
-                    g.totals.totalCont += (vec.contingencyAmount || 0);
-                    g.totals.totalGrand += vec.amount;
-                }
-            });
+            if (!ccGroups[ccKey]) {
+                const p = () => {
+                    const r: Record<number, number> = {};
+                    years.forEach(y => r[y] = 0);
+                    return r;
+                };
 
-            // Unit Price (Base)
-            // If registry exists, use base price. If manual, use derived average.
-            const unitPrice = item.registrySnapshot 
-                ? (item.registrySnapshot.basePrice / 100000) 
-                : (totalQty > 0 ? (totalBaseAmt / totalQty) : 0);
+                ccGroups[ccKey] = {
+                    key: ccKey,
+                    label: ccLabel,
+                    items: [],
+                    totals: {
+                        base: { amount: 0, phasing: p() },
+                        float: { amount: 0, phasing: p() },
+                        cont: { amount: 0, phasing: p() },
+                        grand: { amount: 0, phasing: p() },
+                    }
+                };
+            }
 
-            return {
-                id: item.id,
-                name: item.name || item.capitalSubNature,
-                capacity: item.registrySnapshot?.capacity || '-',
-                life: item.life,
-                unitPrice,
-                totalQty,
-                totalBaseAmt,
-                phasing: rowPhasing
-            };
+            ccGroups[ccKey].items.push(item);
+
+            // Accumulate Item Values (GST Inclusive) using replacementVector
+            if (item.replacementVector) {
+                item.replacementVector.forEach(vec => {
+                    if (vec.year > 0 && vec.year <= projectLife) {
+                        const totalInclusive = vec.amount;
+                        let baseRaw = vec.baseAmount || 0;
+                        let floatRaw = vec.floatAmount || 0;
+                        let contRaw = vec.contingencyAmount || 0;
+                        
+                        // If no breakdown exists (e.g. manual entry or legacy), treat Total as Base.
+                        let taxable = vec.taxableAmount || (baseRaw + floatRaw + contRaw);
+                        
+                        if (taxable === 0 && totalInclusive > 0) {
+                            baseRaw = totalInclusive;
+                            taxable = totalInclusive;
+                        }
+
+                        // Calculate Scaler to distribute GST across components (Inclusive Logic)
+                        const ratio = (taxable > 0) ? (totalInclusive / taxable) : 1.0;
+
+                        const baseInc = baseRaw * ratio;
+                        const floatInc = floatRaw * ratio;
+                        const contInc = contRaw * ratio;
+
+                        const t = ccGroups[ccKey].totals;
+                        
+                        // Accumulate Inclusive Values
+                        t.base.amount += baseInc;
+                        t.base.phasing[vec.year] += baseInc;
+
+                        t.float.amount += floatInc;
+                        t.float.phasing[vec.year] += floatInc;
+
+                        t.cont.amount += contInc;
+                        t.cont.phasing[vec.year] += contInc;
+
+                        t.grand.amount += totalInclusive;
+                        t.grand.phasing[vec.year] += totalInclusive;
+                    }
+                });
+            }
         });
 
-        return { ...g, rows };
-    });
-
-    // 4. Global Replacement Population
-    const populationPhasing: Record<number, number> = {};
-    years.forEach(y => populationPhasing[y] = 0);
-    let totalPopulation = 0;
-
-    processedGroups.forEach(g => {
-        g.rows.forEach(r => {
-            totalPopulation += r.totalQty;
-            years.forEach(y => populationPhasing[y] += (r.phasing[y] || 0));
+        // Convert Map to Array & Sort
+        const sortedCCGroups = Object.values(ccGroups).sort((a: any, b: any) => {
+             return a.label.localeCompare(b.label);
         });
+
+        // Sub-Head Totals
+        const subHeadTotal = { amount: 0, phasing: {} as Record<number, number> };
+        years.forEach(y => subHeadTotal.phasing[y] = 0);
+
+        sortedCCGroups.forEach((grp: any) => {
+            subHeadTotal.amount += grp.totals.grand.amount;
+            years.forEach(y => subHeadTotal.phasing[y] += grp.totals.grand.phasing[y]);
+        });
+
+        return {
+            title: subHead,
+            roman: ROMAN_NUMERALS[idx] || (idx + 1).toString(),
+            isHemmType,
+            costCenters: sortedCCGroups,
+            total: subHeadTotal
+        };
     });
 
-    // 5. Global Grand Total Investment
-    const globalTotalInvestment: Record<number, number> = {};
-    let globalTotalAmount = 0;
-    years.forEach(y => globalTotalInvestment[y] = 0);
+    // 4. Grand Total
+    const grandTotal = { amount: 0, phasing: {} as Record<number, number> };
+    years.forEach(y => grandTotal.phasing[y] = 0);
 
-    processedGroups.forEach(g => {
-        globalTotalAmount += g.totals.totalGrand;
-        years.forEach(y => globalTotalInvestment[y] += g.totals.grand[y]);
+    groups.forEach(g => {
+        grandTotal.amount += g.total.amount;
+        years.forEach(y => grandTotal.phasing[y] += g.total.phasing[y]);
     });
 
-    return { processedGroups, populationPhasing, totalPopulation, globalTotalInvestment, globalTotalAmount };
+    return { groups, grandTotal };
   }, [items, projectLife]);
 
-  const { processedGroups, populationPhasing, totalPopulation, globalTotalInvestment, globalTotalAmount } = reportData;
-  const fmt = (n: number) => n === 0 ? '-' : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const fmtNo = (n: number) => n === 0 ? '-' : n;
+  const { groups, grandTotal } = reportData;
+  
+  const fmt = (n: number | undefined) => {
+      const val = n || 0;
+      return val === 0 ? '-' : val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+
+  // Helper to extract Item Row values (Inclusive Base) for rendering
+  const getItemValues = (item: CapitalItem) => {
+      const vBase: Record<number, number> = {};
+      let vBaseTotal = 0;
+      
+      if (item.replacementVector) {
+          item.replacementVector.forEach(vec => {
+              if(vec.year > 0 && vec.year <= projectLife) {
+                  const totalInclusive = vec.amount;
+                  let baseRaw = vec.baseAmount || 0;
+                  let floatRaw = vec.floatAmount || 0;
+                  let contRaw = vec.contingencyAmount || 0;
+                  let taxable = vec.taxableAmount || (baseRaw + floatRaw + contRaw);
+                  
+                  if (taxable === 0 && totalInclusive > 0) { 
+                      baseRaw = totalInclusive; 
+                      taxable = totalInclusive; 
+                  }
+                  
+                  const ratio = (taxable > 0) ? (totalInclusive / taxable) : 1.0;
+                  const baseInc = baseRaw * ratio;
+                  
+                  vBase[vec.year] = baseInc;
+                  vBaseTotal += baseInc;
+              }
+          });
+      }
+      return { vBase, vBaseTotal };
+  };
 
   return (
     <div className="bg-white p-8 min-h-screen font-sans text-slate-900">
@@ -193,131 +211,139 @@ export const AppendixEReport: React.FC<Props> = ({ items, project }) => {
 
         <div className="text-center mb-6 uppercase leading-relaxed">
             <h1 className="text-sm font-bold text-right">APPENDIX-E</h1>
-            <h2 className="text-base font-bold">REVISED PR FOR {project.projectDisplayName}</h2>
-            <h3 className="text-sm font-bold">STATEMENT SHOWING ESTIMATED CAPITAL INVESTMENT ON REPLACEMENT</h3>
-            <p className="text-xs italic lowercase text-right">(Amount in Rs. Lakh)</p>
+            <h2 className="text-base font-bold">STATEMENT SHOWING ESTIMATED CAPITAL INVESTMENT ON REPLACEMENT</h2>
+            <h3 className="text-sm font-bold">PROJECT: {project.projectDisplayName}</h3>
+            <p className="text-xs italic lowercase text-right">(Amount in Rs. Lakh, Inclusive of GST)</p>
         </div>
 
         <div className="overflow-x-auto">
-            <table className="w-full text-[9px] border-collapse border border-black font-sans whitespace-nowrap">
+            <table className="w-full text-xs border-collapse border border-black font-sans">
                 <thead>
                     <tr className="bg-slate-100">
-                        <th rowSpan={2} className="border border-black px-1 py-1 w-8">SR.NO</th>
-                        <th rowSpan={2} className="border border-black px-2 py-1 text-left min-w-[150px]">DETAILS OF HEMM / ASSET</th>
-                        <th rowSpan={2} className="border border-black px-1 py-1">CAPACITY</th>
-                        <th rowSpan={2} className="border border-black px-1 py-1">LIFE (YRS)</th>
-                        <th rowSpan={2} className="border border-black px-2 py-1">TOTAL AMOUNT<br/>(BASE)</th>
-                        <th rowSpan={2} className="border border-black px-2 py-1">PRICE<br/>(UNIT)</th>
-                        <th rowSpan={2} className="border border-black px-1 py-1">TOTAL<br/>QTY</th>
-                        <th colSpan={years.length} className="border border-black px-2 py-1 bg-slate-200">PHASING OF REPLACEMENT CAPITAL (QUANTITY)</th>
+                        <th rowSpan={2} className="border border-black px-2 py-2 w-12">Sl. No.</th>
+                        <th rowSpan={2} className="border border-black px-2 py-2 text-left min-w-[200px]">PARTICULARS</th>
+                        <th rowSpan={2} className="border border-black px-2 py-2 w-24 text-right">TOTAL INVESTMENT</th>
+                        <th colSpan={years.length} className="border border-black px-2 py-1 text-center">PHASING OF INVESTMENT</th>
                     </tr>
                     <tr className="bg-slate-100">
-                        {years.map(y => <th key={y} className="border border-black px-1 py-1 min-w-[25px]">{y}</th>)}
+                        {years.map(y => <th key={y} className="border border-black px-2 py-1 min-w-[60px] text-right">{y}</th>)}
                     </tr>
                 </thead>
                 <tbody>
-                    {processedGroups.map((group, gIdx) => (
-                        <React.Fragment key={group.id}>
-                            {/* GROUP HEADER */}
-                            <tr className="font-bold bg-slate-100">
-                                <td className="border border-black px-1 py-1 text-center">{String.fromCharCode(65 + gIdx)}</td>
-                                <td colSpan={6 + years.length} className="border border-black px-2 py-1">{group.label}</td>
+                    {groups.map((group, gIdx) => (
+                        <React.Fragment key={group.title}>
+                            {/* SECTION HEADER (e.g. HEMM) */}
+                            <tr className="font-bold bg-indigo-50 border-t-2 border-black">
+                                <td className="border border-black px-2 py-1 text-center">{String.fromCharCode(65 + gIdx)}</td>
+                                <td colSpan={2 + years.length} className="border border-black px-2 py-1 uppercase">{group.title}</td>
                             </tr>
 
-                            {/* ITEM ROWS (QUANTITY) */}
-                            {group.rows.map((row: any, rIdx: number) => (
-                                <tr key={row.id} className="hover:bg-slate-50">
-                                    <td className="border border-black px-1 py-1 text-center">{rIdx + 1}</td>
-                                    <td className="border border-black px-2 py-1">{row.name}</td>
-                                    <td className="border border-black px-1 py-1 text-center">{row.capacity}</td>
-                                    <td className="border border-black px-1 py-1 text-center">{row.life}</td>
-                                    <td className="border border-black px-2 py-1 text-right">{fmt(row.totalBaseAmt)}</td>
-                                    <td className="border border-black px-2 py-1 text-right">{fmt(row.unitPrice)}</td>
-                                    <td className="border border-black px-1 py-1 text-center font-bold">{row.totalQty}</td>
-                                    {years.map(y => (
-                                        <td key={y} className={`border border-black px-1 py-1 text-center ${row.phasing[y] > 0 ? 'font-bold text-slate-800' : 'text-slate-300'}`}>
-                                            {fmtNo(row.phasing[y])}
-                                        </td>
-                                    ))}
-                                </tr>
+                            {/* COST CENTERS */}
+                            {group.costCenters.map((cc: any, ccIdx: number) => (
+                                <React.Fragment key={cc.key}>
+                                    {/* Cost Center Header (Only if HEMM) */}
+                                    {group.isHemmType && (
+                                        <tr className="bg-slate-50 font-semibold text-slate-700">
+                                            <td className="border border-black px-2 py-1 text-center">{ccIdx + 1}</td>
+                                            <td colSpan={2 + years.length} className="border border-black px-2 py-1 uppercase underline">{cc.label}</td>
+                                        </tr>
+                                    )}
+
+                                    {/* Items */}
+                                    {cc.items.map((item: CapitalItem, iIdx: number) => {
+                                        const { vBase, vBaseTotal } = getItemValues(item);
+                                        // Presentation Settings: Use capitalGroup (Data: capitalGroup, UI Label: Capital Sub-Head)
+                                        let displayName = item.capitalGroup || item.name || 'Unclassified Item';
+                                        
+                                        // For HEMM, typically we want the specific machine name, ignoring the grouping optional field
+                                        if (group.isHemmType) {
+                                             displayName = item.name || item.registrySnapshot?.name || item.capitalGroup || 'Unclassified HEMM';
+                                        }
+                                        
+                                        return (
+                                            <tr key={item.id} className="hover:bg-slate-50">
+                                                <td className="border border-black px-2 py-1 text-center text-slate-400">
+                                                    {group.isHemmType ? `${ccIdx+1}.${iIdx+1}` : iIdx + 1}
+                                                </td>
+                                                <td className="border border-black px-2 py-1 pl-4">
+                                                    {displayName}
+                                                </td>
+                                                <td className="border border-black px-2 py-1 text-right text-slate-500">
+                                                    {fmt(vBaseTotal)}
+                                                </td>
+                                                {years.map(y => (
+                                                    <td key={y} className="border border-black px-2 py-1 text-right text-slate-500">
+                                                        {fmt(vBase[y])}
+                                                    </td>
+                                                ))}
+                                            </tr>
+                                        );
+                                    })}
+
+                                    {/* Sub-Totals for Cost Center - ONLY IF HEMM */}
+                                    {group.isHemmType && (
+                                        <>
+                                            <tr className="bg-slate-50 font-medium">
+                                                <td className="border border-black px-2 py-1"></td>
+                                                <td className="border border-black px-2 py-1 text-right italic"> Total Base Cost ({cc.label})</td>
+                                                <td className="border border-black px-2 py-1 text-right">{fmt(cc.totals.base.amount)}</td>
+                                                {years.map(y => <td key={y} className="border border-black px-2 py-1 text-right">{fmt(cc.totals.base.phasing[y])}</td>)}
+                                            </tr>
+
+                                            {cc.totals.float.amount > 0 && (
+                                                <tr className="bg-slate-50">
+                                                    <td className="border border-black px-2 py-1"></td>
+                                                    <td className="border border-black px-2 py-1 text-right italic"> Float Engine </td>
+                                                    <td className="border border-black px-2 py-1 text-right">{fmt(cc.totals.float.amount)}</td>
+                                                    {years.map(y => <td key={y} className="border border-black px-2 py-1 text-right">{fmt(cc.totals.float.phasing[y])}</td>)}
+                                                </tr>
+                                            )}
+
+                                            {cc.totals.cont.amount > 0 && (
+                                                <tr className="bg-slate-50">
+                                                    <td className="border border-black px-2 py-1"></td>
+                                                    <td className="border border-black px-2 py-1 text-right italic">Contingency </td>
+                                                    <td className="border border-black px-2 py-1 text-right">{fmt(cc.totals.cont.amount)}</td>
+                                                    {years.map(y => <td key={y} className="border border-black px-2 py-1 text-right">{fmt(cc.totals.cont.phasing[y])}</td>)}
+                                                </tr>
+                                            )}
+
+                                            {/* Cost Center Grand Total */}
+                                            <tr className="font-bold border-t border-black bg-blue-50/50">
+                                                <td className="border border-black px-2 py-1"></td>
+                                                <td className="border border-black px-2 py-1 uppercase">TOTAL {cc.label} INVESTMENT</td>
+                                                <td className="border border-black px-2 py-1 text-right">{fmt(cc.totals.grand.amount)}</td>
+                                                {years.map(y => <td key={y} className="border border-black px-2 py-1 text-right">{fmt(cc.totals.grand.phasing[y])}</td>)}
+                                            </tr>
+                                            {/* Spacer between Cost Centers only for HEMM groups */}
+                                            <tr><td colSpan={3 + years.length} className="h-1 bg-white border-l border-r border-black"></td></tr>
+                                        </>
+                                    )}
+                                </React.Fragment>
                             ))}
 
-                            {/* FINANCIAL SUMMARY FOR GROUP (AMOUNT) */}
-                            {/* Float Engines */}
-                            {group.totals.totalFloat > 0 && (
-                                <tr className="bg-slate-50">
-                                    <td className="border border-black px-1 py-1"></td>
-                                    <td className="border border-black px-2 py-1 text-slate-600">FLOAT ENGINES (Cost)</td>
-                                    <td colSpan={2} className="border border-black bg-slate-100"></td>
-                                    <td className="border border-black px-2 py-1 text-right text-slate-600">{fmt(group.totals.totalFloat)}</td>
-                                    <td colSpan={2} className="border border-black bg-slate-100"></td>
-                                    {years.map(y => (
-                                        <td key={y} className="border border-black px-1 py-1 text-right text-slate-500 text-[8px]">
-                                            {fmt(group.totals.float[y])}
-                                        </td>
-                                    ))}
-                                </tr>
-                            )}
-
-                            {/* Contingency */}
-                            {group.totals.totalCont > 0 && (
-                                <tr className="bg-slate-50">
-                                    <td className="border border-black px-1 py-1"></td>
-                                    <td className="border border-black px-2 py-1 text-slate-600">CONTINGENCY (Cost)</td>
-                                    <td colSpan={2} className="border border-black bg-slate-100"></td>
-                                    <td className="border border-black px-2 py-1 text-right text-slate-600">{fmt(group.totals.totalCont)}</td>
-                                    <td colSpan={2} className="border border-black bg-slate-100"></td>
-                                    {years.map(y => (
-                                        <td key={y} className="border border-black px-1 py-1 text-right text-slate-500 text-[8px]">
-                                            {fmt(group.totals.cont[y])}
-                                        </td>
-                                    ))}
-                                </tr>
-                            )}
-
-                            {/* Group Total Investment */}
-                            <tr className="font-bold bg-indigo-50 border-t border-b border-black">
-                                <td className="border border-black px-1 py-1"></td>
-                                <td className="border border-black px-2 py-1 uppercase" colSpan={3}>TOTAL {group.label} REPLACEMENT INVESTMENT</td>
-                                <td className="border border-black px-2 py-1 text-right">{fmt(group.totals.totalGrand)}</td>
-                                <td colSpan={2} className="border border-black bg-slate-100"></td>
+                            {/* Group (Sub-Head) Total */}
+                            <tr className="font-bold bg-indigo-100 border-t-2 border-black">
+                                <td className="border border-black px-2 py-1"></td>
+                                <td className="border border-black px-2 py-1 uppercase">TOTAL {group.title}</td>
+                                <td className="border border-black px-2 py-1 text-right">{fmt(group.total.amount)}</td>
                                 {years.map(y => (
-                                    <td key={y} className="border border-black px-1 py-1 text-right text-[8px]">
-                                        {fmt(group.totals.grand[y])}
-                                    </td>
+                                    <td key={y} className="border border-black px-2 py-1 text-right">{fmt(group.total.phasing[y])}</td>
                                 ))}
                             </tr>
-                            
-                            {/* Spacer */}
-                            <tr><td colSpan={7 + years.length} className="h-2 bg-white border-l border-r border-black"></td></tr>
+                            <tr><td colSpan={3 + years.length} className="h-4 bg-white border-l border-r border-black"></td></tr>
                         </React.Fragment>
                     ))}
 
-                    {/* GLOBAL TOTAL INVESTMENT ROW */}
-                    <tr className="bg-slate-800 text-white font-bold border-t-2 border-black">
-                        <td className="border border-black px-1 py-1"></td>
-                        <td className="border border-black px-2 py-1 uppercase" colSpan={3}>TOTAL REPLACEMENT CAPITAL (Rs. Lakhs)</td>
-                        <td className="border border-black px-2 py-1 text-right">{fmt(globalTotalAmount)}</td>
-                        <td colSpan={2} className="border border-black bg-slate-700"></td>
+                    {/* GRAND TOTAL */}
+                    <tr className="font-bold bg-slate-800 text-white border-t-2 border-black">
+                        <td className="border border-black px-2 py-2"></td>
+                        <td className="border border-black px-2 py-2 uppercase">Total Replacement Investment</td>
+                        <td className="border border-black px-2 py-2 text-right">{fmt(grandTotal.amount)}</td>
                         {years.map(y => (
-                            <td key={y} className="border border-black px-1 py-1 text-right text-[8px]">
-                                {fmt(globalTotalInvestment[y])}
-                            </td>
+                            <td key={y} className="border border-black px-2 py-2 text-right">{fmt(grandTotal.phasing[y])}</td>
                         ))}
                     </tr>
-
-                    {/* POPULATION ROW */}
-                    <tr className="bg-slate-200 font-bold border-t-2 border-black">
-                        <td className="border border-black px-1 py-1"></td>
-                        <td className="border border-black px-2 py-1 uppercase" colSpan={5}>TOTAL REPLACEMENT POPULATION (Nos.)</td>
-                        <td className="border border-black px-1 py-1 text-center">{totalPopulation}</td>
-                        {years.map(y => (
-                            <td key={y} className="border border-black px-1 py-1 text-center">
-                                {fmtNo(populationPhasing[y])}
-                            </td>
-                        ))}
-                    </tr>
-
                 </tbody>
             </table>
         </div>

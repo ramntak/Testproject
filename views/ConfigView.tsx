@@ -1,6 +1,5 @@
-
 import React, { useState } from 'react';
-import { Pencil, Trash2, Check, X, ArrowRight, List, FolderOpen, TrendingUp } from 'lucide-react';
+import { Pencil, Trash2, Check, X, ArrowRight, List, FolderOpen, FileBarChart } from 'lucide-react';
 import { ConfigState, ConfigListKey } from '../hooks/useConfiguration';
 
 interface Props {
@@ -12,6 +11,7 @@ interface Props {
 
 export const ConfigView: React.FC<Props> = ({ config, onAdd, onDelete, onUpdate }) => {
   const [editConfig, setEditConfig] = useState<{ listName: string, original: string, current: string, parent?: string } | null>(null);
+  const [selectedHeadToAdd, setSelectedHeadToAdd] = useState('');
   
   const [activeNature, setActiveNature] = useState<string | null>(Object.keys(config.subNatures)[0] || null);
   const [activeHead, setActiveHead] = useState<string | null>(Object.keys(config.subHeads)[0] || null);
@@ -217,6 +217,60 @@ export const ConfigView: React.FC<Props> = ({ config, onAdd, onDelete, onUpdate 
             {renderConfigSection("Capital Natures", "natures", config.natures)}
             {renderConfigSection("Inflation Bases", "inflationIndexes", config.inflationIndexes)}
             {renderConfigSection("Operation Types", "operations", config.operations)}
+        </div>
+
+        {/* New Report Config Section */}
+        <div className="border-t border-slate-200 pt-8 mt-8">
+            <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
+                <FileBarChart className="w-5 h-5 text-indigo-600" />
+                Report Configuration
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="bg-white rounded-lg border border-slate-200 p-4">
+                    <h3 className="font-bold text-slate-800 mb-3">Plant & Machinery Report Heads (A.3, A.3.1)</h3>
+                    <p className="text-xs text-slate-500 mb-4">Select which Capital Head Titles should be included in the Plant & Machinery detailed reports.</p>
+                    
+                    <ul className="space-y-2 mb-4 max-h-60 overflow-y-auto pr-2 bg-slate-50 rounded p-2 border border-slate-100">
+                        {config.plantMachineryHeads.map(head => (
+                            <li key={head} className="flex justify-between items-center text-sm p-2 bg-white border border-slate-200 rounded shadow-sm">
+                                <span>{head}</span>
+                                <button 
+                                    onClick={() => onDelete('plantMachineryHeads', head)}
+                                    className="text-slate-400 hover:text-red-500 p-1"
+                                >
+                                    <Trash2 className="w-4 h-4" />
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+
+                    <div className="flex gap-2">
+                        <select 
+                            className="flex-1 text-sm border border-slate-300 rounded px-2 py-1.5"
+                            value={selectedHeadToAdd}
+                            onChange={e => setSelectedHeadToAdd(e.target.value)}
+                        >
+                            <option value="">Select Head to Add...</option>
+                            {config.heads
+                                .filter(h => !config.plantMachineryHeads.includes(h))
+                                .map(h => <option key={h} value={h}>{h}</option>)
+                            }
+                        </select>
+                        <button 
+                            onClick={() => {
+                                if (selectedHeadToAdd) {
+                                    onAdd('plantMachineryHeads', selectedHeadToAdd);
+                                    setSelectedHeadToAdd('');
+                                }
+                            }}
+                            disabled={!selectedHeadToAdd}
+                            className="bg-indigo-600 text-white px-3 py-1.5 rounded text-xs font-bold hover:bg-indigo-700 disabled:opacity-50"
+                        >
+                            Add
+                        </button>
+                    </div>
+                </div>
+            </div>
         </div>
 
         {/* Dependent: Head -> SubHead */}

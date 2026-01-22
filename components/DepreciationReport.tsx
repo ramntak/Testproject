@@ -1,4 +1,3 @@
-
 import React, { useMemo } from 'react';
 import { CapitalItem, YearValue, ProjectScalers } from '../types';
 import { Calculator, Printer } from 'lucide-react';
@@ -64,9 +63,22 @@ export const DepreciationReport: React.FC<Props> = ({ items, project }) => {
             const totalDepreciationCharged = years.reduce((sum, y) => sum + phasing[y], 0);
             const wdv = Math.max(0, totalCapitalizedValue - totalDepreciationCharged);
 
+            // Check if HEMM (similar logic to other reports)
+            const sub = (item.capitalSubHead || '').toUpperCase();
+            const type = (item.registrySnapshot?.type || '').toUpperCase();
+            const isHemm = type === 'HEMM' || (sub.includes('HEMM') && !sub.includes('OTHER'));
+
+            // Use Presentation Settings:
+            // Default: Capital Group (Sub-Head Optional) > Name > Sub-Nature
+            // HEMM: Name > Registry Name > Capital Group > Sub-Nature
+            let displayName = item.capitalGroup || item.name || item.capitalSubNature;
+            if (isHemm) {
+                displayName = item.name || item.registrySnapshot?.name || item.capitalGroup || item.capitalSubNature;
+            }
+
             return {
                 id: item.id,
-                name: item.name || item.capitalSubNature,
+                name: displayName,
                 subHead: item.capitalSubHead,
                 life: item.life,
                 itc: item.itcEligible,

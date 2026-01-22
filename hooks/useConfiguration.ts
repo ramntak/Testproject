@@ -1,15 +1,6 @@
-
 import { useReducer, useEffect } from 'react';
-import { DEFAULT_HEADS, DEFAULT_HEAD_MAP, DEFAULT_NATURES, DEFAULT_NATURE_MAP, DEFAULT_OPERATIONS, DEFAULT_INFLATION_INDEXES } from '../constants';
-
-export interface ConfigState {
-  heads: string[];
-  subHeads: Record<string, string[]>; // Head -> SubHead Map
-  natures: string[];
-  subNatures: Record<string, string[]>; // Nature -> SubNatures Map
-  operations: string[];
-  inflationIndexes: string[]; // New: List of available Inflation Bases
-}
+import { DEFAULT_HEADS, DEFAULT_HEAD_MAP, DEFAULT_NATURES, DEFAULT_NATURE_MAP, DEFAULT_OPERATIONS, DEFAULT_INFLATION_INDEXES, DEFAULT_PLANT_MACHINERY_HEADS } from '../constants';
+import { ConfigState } from '../types';
 
 export type ConfigListKey = keyof ConfigState;
 
@@ -25,7 +16,8 @@ const defaultState: ConfigState = {
   natures: DEFAULT_NATURES,
   subNatures: DEFAULT_NATURE_MAP,
   operations: DEFAULT_OPERATIONS,
-  inflationIndexes: DEFAULT_INFLATION_INDEXES
+  inflationIndexes: DEFAULT_INFLATION_INDEXES,
+  plantMachineryHeads: DEFAULT_PLANT_MACHINERY_HEADS
 };
 
 function configReducer(state: ConfigState, action: ConfigAction): ConfigState {
@@ -88,3 +80,4 @@ export function useConfiguration(initialConfig: ConfigState = defaultState) {
 
   return { config, dispatchConfig: dispatch };
 }
+export { type ConfigState };

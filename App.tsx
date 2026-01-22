@@ -5,7 +5,7 @@ import { ProjectListView } from './views/ProjectListView';
 import { ProjectDashboard } from './views/ProjectDashboard';
 import { VariantEditor } from './views/VariantEditor';
 import { 
-    DEFAULT_HEADS, DEFAULT_HEAD_MAP, DEFAULT_NATURES, DEFAULT_NATURE_MAP, DEFAULT_OPERATIONS, SAMPLE_REGISTRY_ITEMS, DEFAULT_CAPITAL_ITEM, DEFAULT_INFLATION_INDEXES 
+    DEFAULT_HEADS, DEFAULT_HEAD_MAP, DEFAULT_NATURES, DEFAULT_NATURE_MAP, DEFAULT_OPERATIONS, SAMPLE_REGISTRY_ITEMS, DEFAULT_CAPITAL_ITEM, DEFAULT_INFLATION_INDEXES, DEFAULT_PLANT_MACHINERY_HEADS 
 } from './constants';
 import { X, Save, Briefcase, Activity } from 'lucide-react';
 
@@ -65,7 +65,8 @@ const DEFAULT_CONFIG = {
     natures: DEFAULT_NATURES,
     subNatures: DEFAULT_NATURE_MAP,
     operations: DEFAULT_OPERATIONS,
-    inflationIndexes: DEFAULT_INFLATION_INDEXES
+    inflationIndexes: DEFAULT_INFLATION_INDEXES,
+    plantMachineryHeads: DEFAULT_PLANT_MACHINERY_HEADS
 };
 
 // Mock Variant

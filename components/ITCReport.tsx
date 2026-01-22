@@ -1,4 +1,3 @@
-
 import React, { useMemo } from 'react';
 import { CapitalItem, ProjectScalers } from '../types';
 import { FileCheck, Printer } from 'lucide-react';
@@ -45,9 +44,22 @@ export const ITCReport: React.FC<Props> = ({ items, project }) => {
                 });
             }
             
+            // Check if HEMM (similar logic to other reports)
+            const sub = (item.capitalSubHead || '').toUpperCase();
+            const type = (item.registrySnapshot?.type || '').toUpperCase();
+            const isHemm = type === 'HEMM' || (sub.includes('HEMM') && !sub.includes('OTHER'));
+
+            // Use Presentation Settings:
+            // Default: Capital Group (Sub-Head Optional) > Name > Sub-Nature
+            // HEMM: Name > Registry Name > Capital Group > Sub-Nature
+            let displayName = item.capitalGroup || item.name || item.capitalSubNature;
+            if (isHemm) {
+                displayName = item.name || item.registrySnapshot?.name || item.capitalGroup || item.capitalSubNature;
+            }
+
             return {
                 id: item.id,
-                name: item.name || item.capitalSubNature,
+                name: displayName,
                 subHead: item.capitalSubHead,
                 gstRate: item.gstRate,
                 eligible: item.itcEligible,

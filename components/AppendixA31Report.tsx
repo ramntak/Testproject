@@ -1,27 +1,20 @@
-
 import React, { useMemo } from 'react';
-import { CapitalItem, ProjectScalers } from '../types';
+import { CapitalItem, ProjectScalers, SavedVariant } from '../types';
 import { Printer, FileBarChart } from 'lucide-react';
 
 interface Props {
   items: CapitalItem[];
   project: ProjectScalers;
+  variant: SavedVariant;
 }
-
-const CC_LABELS: Record<string, string> = {
-    'OB': 'OVER BURDEN',
-    'Coal': 'COAL',
-    'Common': 'COMMON SERVICES',
-    'Reclaim': 'RECLAMATION',
-    'Other': 'OTHERS'
-};
 
 const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
 
-export const AppendixA31Report: React.FC<Props> = ({ items, project }) => {
+export const AppendixA31Report: React.FC<Props> = ({ items, project, variant }) => {
   const projectLife = project.modelVectorLife || 25;
   const targetYear = project.targetYear || 8; 
   const constYear = project.constructionYear || 3;
+  const targetHeads = variant.config.plantMachineryHeads || ['Plant & Machinery'];
 
   const years = Array.from({ length: projectLife }, (_, i) => i + 1);
   const constYears = years.filter(y => y <= constYear);
@@ -29,8 +22,8 @@ export const AppendixA31Report: React.FC<Props> = ({ items, project }) => {
   const beyondYears = years.filter(y => y > targetYear);
 
   const reportData = useMemo(() => {
-    // 1. Filter for P&M Items (General P&M Report)
-    const reportItems = items.filter(i => i.capitalHead === 'Plant & Machinery');
+    // 1. Filter for P&M Items based on configured heads
+    const reportItems = items.filter(i => targetHeads.includes(i.capitalHead));
 
     // 2. Initialize Groups Dynamically
     const groups: Record<string, any> = {};
@@ -65,7 +58,8 @@ export const AppendixA31Report: React.FC<Props> = ({ items, project }) => {
     reportItems.forEach(item => {
         const sub = (item.capitalSubHead || '').toUpperCase();
         const type = (item.registrySnapshot?.type || '').toUpperCase();
-        const isHemm = sub.includes('HEMM') || type === 'HEMM';
+        // Strict HEMM Check: Must be type HEMM or SubHead 'HEMM' but NOT 'Other Than HEMM'
+        const isHemm = type === 'HEMM' || (sub.includes('HEMM') && !sub.includes('OTHER'));
 
         let groupKey = '';
         let groupLabel = '';
@@ -74,13 +68,14 @@ export const AppendixA31Report: React.FC<Props> = ({ items, project }) => {
             // HEMM -> Group by Cost Center
             const cc = item.costCentreId || 'Other';
             groupKey = `HEMM-${cc}`;
-            groupLabel = `HEMM - ${CC_LABELS[cc] || cc.toUpperCase()}`;
+            groupLabel = `HEMM - ${cc.toUpperCase()}`;
         } else {
-            // Other P&M -> Group by Capital Sub-Head
+            // Other P&M -> Group by Capital Sub-Head ONLY (Level 2)
+            // This aligns with "Capital Head wise" listing for the detailed report sections.
             const subHead = item.capitalSubHead || 'Unclassified';
+            
             groupKey = `OTHER-${subHead}`;
-            // If SubHead is General, label it as PLANT & MACHINERY to indicate direct Head classification
-            groupLabel = subHead === 'General' ? 'PLANT & MACHINERY' : subHead.toUpperCase();
+            groupLabel = subHead.toUpperCase();
         }
         
         const group = getGroup(groupKey, groupLabel);
@@ -148,10 +143,18 @@ export const AppendixA31Report: React.FC<Props> = ({ items, project }) => {
             }
         });
 
+        // Presentation Name Logic:
+        // For HEMM: Prioritize explicit Item Name (to show machine type).
+        // For Others: Prioritize Capital Group (to allow grouping of miscellaneous items).
+        let displayName = item.capitalGroup || item.name || 'Unclassified Item';
+        if (isHemm) {
+             displayName = item.name || item.registrySnapshot?.name || item.capitalGroup || 'Unclassified HEMM';
+        }
+
         // Add Item Row
         group.rows.push({
             id: item.id,
-            name: item.name || item.capitalSubNature,
+            name: displayName,
             capacity,
             unitPrice: unitPriceInclusive,
             totalNo,
@@ -175,6 +178,8 @@ export const AppendixA31Report: React.FC<Props> = ({ items, project }) => {
     const activeGroups = sortedKeys.map((k, idx) => {
         const g = groups[k];
         g.roman = ROMAN_NUMERALS[idx] || (idx + 1).toString();
+        // Sort items within group alphabetically
+        g.rows.sort((a: any, b: any) => a.name.localeCompare(b.name));
         return g;
     });
 
@@ -210,7 +215,7 @@ export const AppendixA31Report: React.FC<Props> = ({ items, project }) => {
     });
 
     return { activeGroups, globalTotal };
-  }, [items, projectLife, targetYear]);
+  }, [items, projectLife, targetYear, targetHeads]);
 
   const { activeGroups, globalTotal } = reportData;
   const fmt = (n: number) => n === 0 ? '-' : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });

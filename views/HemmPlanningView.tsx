@@ -1,4 +1,3 @@
-
 import React, { useState, useMemo } from 'react';
 import { CapitalItem, ProjectScalers, HemmPlanningData, HemmResults, YearValue } from '../types';
 import { HemmPlanningPanel } from '../components/HemmPlanningPanel';
@@ -28,9 +27,17 @@ export const HemmPlanningView: React.FC<Props> = ({ items, project, onUpdateItem
         const nature = (i.capitalNature || '').toUpperCase();
         const head = (i.capitalHead || '').toUpperCase();
 
-        const isHEMM = type === 'HEMM' || subHead.includes('HEMM');
-        // Include Vehicles explicitly (Type LMV/HMV, Nature Vehicle, or Head Vehicles)
-        const isVehicle = nature === 'VEHICLE' || head === 'VEHICLES' || type === 'LMV' || type === 'HMV' || subHead.includes('VEHICLE');
+        // STRICT HEMM CHECK: Must be type HEMM or SubHead 'HEMM'. 
+        // Crucially, exclude 'Other Than HEMM' if it accidentally matches 'HEMM'
+        const isHEMM = type === 'HEMM' || (subHead.includes('HEMM') && !subHead.includes('OTHER'));
+        
+        // VEHICLE CHECK: Explicit Vehicle types or naming conventions
+        const isVehicle = 
+            type === 'LMV' || 
+            type === 'HMV' || 
+            nature === 'VEHICLE' || 
+            head === 'VEHICLES' || 
+            subHead.includes('VEHICLE');
 
         return isHEMM || isVehicle;
     }), [items]);

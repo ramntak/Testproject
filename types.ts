@@ -166,6 +166,7 @@ export interface CapitalItem {
   depreciable: boolean;
   depreciateToMineLife?: boolean; // If true, asset life is capped by remaining project life
   replacementAllowed: boolean;
+  replacementMode?: 'AUTO' | 'MANUAL'; // New: Manual override for Non-HEMM items
   inflationIndex?: string; // New: Link to Inflation Base
 
   // Registry Control
@@ -219,6 +220,17 @@ export interface SimulationResult {
   runs: number[];
 }
 
+// --- Configuration Types ---
+export interface ConfigState {
+  heads: string[];
+  subHeads: Record<string, string[]>; // Head -> SubHead Map
+  natures: string[];
+  subNatures: Record<string, string[]>; // Nature -> SubNatures Map
+  operations: string[];
+  inflationIndexes: string[]; // New: List of available Inflation Bases
+  plantMachineryHeads: string[]; // Heads to be used in A.3, A.3.1 reports
+}
+
 // --- Persistence Interfaces ---
 
 // Represents the data stored within a single Variant
@@ -230,7 +242,7 @@ export interface SavedVariant {
     // We store config/structure per variant to allow divergence, 
     // or we could store it at Project level. Assuming Variant level for flexibility.
     structure: Record<string, string[]>; 
-    config: any; // ConfigState
+    config: ConfigState;
     
     // New: Inflation Specifications
     // Map of InflationIndexName -> Record<Year, RatePercent>

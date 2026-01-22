@@ -1,9 +1,8 @@
-
 import React, { useState, useEffect } from 'react';
 import { CapitalItem, CapitalPurpose, HEMMRegistryItem, YearValue } from '../types';
 import { COST_CENTER_OPTIONS } from '../constants';
 import { validateRegistryCombination, validateREC } from '../services/validationService';
-import { Lock, Unlock, Database, AlertCircle, Save, X, Info, Edit3 } from 'lucide-react';
+import { Lock, Unlock, Database, AlertCircle, Save, X, Info, Edit3, LayoutGrid, Wrench, Banknote, CheckSquare } from 'lucide-react';
 import { RegistryForm } from './RegistryForm';
 
 interface CapitalFormProps {
@@ -464,6 +463,20 @@ export const CapitalForm: React.FC<CapitalFormProps> = ({
     </div>
   );
 
+  const renderInput = (label: string, field: keyof CapitalItem, type: 'text'|'number' = 'text', placeholder = '', disabled = false) => (
+    <div className="mb-4">
+        <label className="block text-xs font-bold text-slate-500 uppercase mb-1">{label}</label>
+        <input 
+            type={type}
+            value={formData[field] !== undefined ? String(formData[field]) : ''}
+            onChange={e => handleChange(field, type === 'number' ? parseFloat(e.target.value) : e.target.value)}
+            disabled={formData.isLocked || disabled}
+            placeholder={placeholder}
+            className="w-full bg-white border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 disabled:opacity-50 disabled:bg-slate-200"
+        />
+    </div>
+  );
+
   const renderBoolean = (label: string, field: keyof CapitalItem, disabled = false) => (
     <div className="flex items-center mb-4 p-2 border border-slate-200 rounded bg-white">
         <input 
@@ -487,7 +500,7 @@ export const CapitalForm: React.FC<CapitalFormProps> = ({
             {parentItem ? 'Replacement Capital Entry' : 'New Capital Item'}
             {formData.isLocked && <Lock className="w-4 h-4 text-emerald-400" />}
           </h2>
-          <button onClick={onCancel} className="text-slate-400 hover:text-white">✕</button>
+          <button onClick={onCancel} className="text-slate-400 hover:text-white" aria-label="Close modal">✕</button>
         </div>
 
         {/* Content */}
@@ -499,80 +512,120 @@ export const CapitalForm: React.FC<CapitalFormProps> = ({
               </div>
           )}
 
-          {/* Section 1: Classification & Rules */}
-          <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 transition-opacity ${formData.isLocked ? 'opacity-70 pointer-events-none' : ''}`}>
-             <div className="col-span-full border-b border-slate-200 pb-2 mb-2 font-bold text-slate-700">1. Classification & Rules</div>
-             
-             {/* HEAD & SUB-HEAD (Dependent) */}
-             {renderSelect("Capital Head Title", "capitalHead", headOptions, fixedClassification)}
-             {/* SubHead depends on Head. If fixed, it's locked. If not, options are dynamic from structure. */}
-             {renderSelect("Capital Head", "capitalSubHead", currentSubHeadOptions, fixedClassification || !formData.capitalHead)}
-             
-             {/* LEVEL 3 HEADER (Capital Sub-Head) */}
-            <div className="mb-4">
-                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Capital Sub-Head (Optional)</label>
-                <input 
-                    type="text"
-                    value={formData.capitalGroup || ''}
-                    onChange={e => handleChange('capitalGroup', e.target.value)}
-                    disabled={formData.isLocked}
-                    placeholder="e.g. Civil Works, Electricals..."
-                    className="w-full bg-white border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 disabled:opacity-50 disabled:bg-slate-200"
-                />
-            </div>
-            
-            {/* LEVEL 4 HEADER (Capital Group) - NEW */}
-            <div className="mb-4">
-                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Capital Group (Optional)</label>
-                <input 
-                    type="text"
-                    value={formData.capitalComponent || ''}
-                    onChange={e => handleChange('capitalComponent', e.target.value)}
-                    disabled={formData.isLocked}
-                    placeholder="e.g. Foundation, Structure..."
-                    className="w-full bg-white border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 disabled:opacity-50 disabled:bg-slate-200"
-                />
-            </div>
-
-             {/* NATURE & SUB-NATURE (Dependent) */}
-             {renderSelect("Capital Nature", "capitalNature", natureOptions)}
-             {renderSelect("Capital Sub Nature", "capitalSubNature", currentSubNatureOptions, !formData.capitalNature)}
-             
-             {/* CUSTOM NAME FIELD (Requirement 4) */}
-             <div className="md:col-span-2">
-                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Item Name / Particulars (Distinguishable Name)</label>
-                 <input 
-                    type="text"
-                    value={formData.name || ''}
-                    onChange={e => handleChange('name', e.target.value)}
-                    disabled={formData.isLocked} 
-                    placeholder="e.g. 33kV Substation, Workshop Tools, etc."
-                    className="w-full bg-white border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 disabled:opacity-50 disabled:bg-slate-100"
-                 />
+          {/* GROUP 1: PRESENTATION SETTINGS */}
+          <div className={`mb-6 bg-slate-50 p-4 rounded-lg border border-slate-200 transition-opacity ${formData.isLocked ? 'opacity-70 pointer-events-none' : ''}`}>
+             <h3 className="font-bold text-slate-700 mb-3 text-sm uppercase flex items-center gap-2 border-b border-slate-200 pb-2">
+                <LayoutGrid className="w-4 h-4 text-indigo-600"/> Presentation Settings
+             </h3>
+             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {renderSelect("Capital Head Title", "capitalHead", headOptions, fixedClassification)}
+                {renderSelect("Capital Head", "capitalSubHead", currentSubHeadOptions, fixedClassification || !formData.capitalHead)}
+                {renderInput("Capital Sub-Head (Optional)", "capitalGroup", "text", "e.g. Civil Works")}
+                {renderInput("Capital Group (Optional)", "capitalComponent", "text", "e.g. Foundation")}
+                <div className="lg:col-span-2">
+                    {renderInput("Item Name / Particulars", "name", "text", "e.g. 33kV Substation")}
+                </div>
              </div>
+          </div>
 
-             {/* New Button to Edit Snapshot Details using Registry Form */}
-             {formData.registrySnapshot && (
-                 <div className="md:col-span-1 flex items-end mb-4">
-                     <button
-                        onClick={() => setShowSnapshotEditor(true)}
-                        disabled={formData.isLocked}
-                        className="w-full bg-slate-100 border border-slate-300 text-slate-700 font-bold text-sm px-4 py-2.5 rounded-lg hover:bg-slate-200 flex items-center justify-center gap-2 disabled:opacity-50"
+          {/* GROUP 2: TECHNICAL SETTINGS */}
+          <div className={`mb-6 bg-slate-50 p-4 rounded-lg border border-slate-200 transition-opacity ${formData.isLocked ? 'opacity-70 pointer-events-none' : ''}`}>
+             <h3 className="font-bold text-slate-700 mb-3 text-sm uppercase flex items-center gap-2 border-b border-slate-200 pb-2">
+                <Wrench className="w-4 h-4 text-indigo-600"/> Technical Settings
+             </h3>
+             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                {renderSelect("Capital Nature", "capitalNature", natureOptions)}
+                {renderSelect("Capital Sub Nature", "capitalSubNature", currentSubNatureOptions, !formData.capitalNature)}
+                {renderSelect("Operation Type", "operationType", operationOptions)}
+                {renderSelect("Cost Center", "costCentreId", COST_CENTER_OPTIONS)}
+             </div>
+             
+             {/* Registry Link Button */}
+             {formData.registrySelectable && !formData.isLocked && (
+                 <div className="mt-4">
+                     <button 
+                        onClick={() => setShowRegistryModal(true)}
+                        disabled={!isRegistryValid}
+                        className={`flex items-center gap-2 w-full justify-center p-3 border-2 border-dashed rounded-lg transition-colors ${formData.registrySnapshot ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-indigo-300 text-indigo-600 hover:bg-indigo-50'}`}
                      >
-                         <Edit3 className="w-4 h-4" /> Edit Snapshot Details
+                        <Database className="w-4 h-4" />
+                        {formData.registrySnapshot ? 
+                            `Selected: ${formData.registrySnapshot.name} (${formData.registrySnapshot.code})` : 
+                            (isRegistryValid ? "Select from Asset Registry" : "Invalid Classification for Registry")
+                        }
                      </button>
                  </div>
              )}
-
-             {renderSelect("Operation Type", "operationType", operationOptions)}
-             {renderSelect("Purpose", "capitalPurpose", Object.values(CapitalPurpose))}
-             {renderSelect("Cost Center", "costCentreId", COST_CENTER_OPTIONS)}
-             {/* New Inflation Index Select */}
-             {renderSelect("Inflation Base", "inflationIndex", inflationOptions)}
              
-             <div className="md:col-span-3 grid grid-cols-2 md:grid-cols-4 gap-4 mt-2">
+             {/* Snapshot Edit Button */}
+             {formData.registrySnapshot && (
+                 <div className="mt-2">
+                     <button
+                        onClick={() => setShowSnapshotEditor(true)}
+                        disabled={formData.isLocked}
+                        className="text-sm text-slate-500 hover:text-indigo-600 flex items-center gap-1 underline"
+                     >
+                         <Edit3 className="w-3 h-3" /> Edit Snapshot Details
+                     </button>
+                 </div>
+             )}
+          </div>
+
+          {/* GROUP 3: INVESTMENT SETTINGS */}
+          <div className={`mb-6 bg-slate-50 p-4 rounded-lg border border-slate-200 transition-opacity ${formData.isLocked ? 'opacity-70 pointer-events-none' : ''}`}>
+             <h3 className="font-bold text-slate-700 mb-3 text-sm uppercase flex items-center gap-2 border-b border-slate-200 pb-2">
+                <Banknote className="w-4 h-4 text-indigo-600"/> Investment Settings
+             </h3>
+             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                {renderSelect("Purpose", "capitalPurpose", Object.values(CapitalPurpose))}
+                {renderSelect("Inflation Base", "inflationIndex", inflationOptions)}
                 
-                {/* NEW GROSS VALUE INPUT - Only for Existing */}
+                {/* Special Logic for Life & GST: If Snapshot, they update it */}
+                <div className="mb-4">
+                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Asset Life (Years) *</label>
+                    <input 
+                        type="number" 
+                        value={formData.life || ''}
+                        onChange={e => {
+                            const val = parseFloat(e.target.value);
+                            if (formData.registrySnapshot) {
+                                setFormData(prev => ({
+                                    ...prev,
+                                    life: val,
+                                    registrySnapshot: { ...prev.registrySnapshot!, life: val }
+                                }));
+                            } else {
+                                handleChange('life', val);
+                            }
+                        }}
+                        disabled={formData.isLocked || (!!parentItem)} 
+                        className="w-full bg-white border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 disabled:opacity-50 disabled:bg-slate-200"
+                    />
+                </div>
+
+                <div className="mb-4">
+                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1">GST Rate (%)</label>
+                    <input 
+                        type="number" 
+                        value={formData.gstRate || 0}
+                        onChange={e => {
+                             const val = parseFloat(e.target.value);
+                             if (formData.registrySnapshot) {
+                                 setFormData(prev => ({
+                                     ...prev,
+                                     gstRate: val,
+                                     registrySnapshot: { ...prev.registrySnapshot!, gst: val },
+                                     amountVector: prev.amountVector ? calculateVectorFromSnapshot(prev.amountVector, prev.registrySnapshot!, val) : prev.amountVector
+                                 }));
+                             } else {
+                                 handleChange('gstRate', val);
+                             }
+                        }}
+                        disabled={formData.isLocked} 
+                        className="w-full bg-white border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 disabled:opacity-50 disabled:bg-slate-200"
+                    />
+                </div>
+
                 {isExisting && (
                     <div className="mb-4 animate-in fade-in slide-in-from-top-1 duration-200">
                         <label className="block text-xs font-bold text-indigo-600 uppercase mb-1">Gross Value (Original)</label>
@@ -587,86 +640,29 @@ export const CapitalForm: React.FC<CapitalFormProps> = ({
                     </div>
                 )}
                 
-                {/* Replaced Inline Inputs with Read-Only displays since we have Edit Button now */}
                 {formData.registrySnapshot && (
                     <div className="mb-4">
                         <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Base Price (Lakhs)</label>
-                        <div className="w-full bg-slate-100 border border-slate-300 text-slate-600 text-sm rounded-lg px-3 py-2.5 font-bold cursor-not-allowed">
+                        <div className="w-full bg-slate-200 border border-slate-300 text-slate-600 text-sm rounded-lg px-3 py-2.5 font-bold cursor-not-allowed">
                             {((formData.registrySnapshot.basePrice || 0) / 100000).toFixed(2)}
                         </div>
                     </div>
                 )}
+             </div>
+          </div>
 
-                <div className="mb-4">
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Asset Life (Years) *</label>
-                    <input 
-                        type="number" 
-                        value={formData.life || ''}
-                        onChange={e => {
-                            const val = parseFloat(e.target.value);
-                            if (formData.registrySnapshot) {
-                                // Simple update to local state + snapshot copy
-                                setFormData(prev => ({
-                                    ...prev,
-                                    life: val,
-                                    registrySnapshot: { ...prev.registrySnapshot!, life: val }
-                                }));
-                            } else {
-                                handleChange('life', val);
-                            }
-                        }}
-                        disabled={formData.isLocked || (!!parentItem)} 
-                        className="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 disabled:opacity-50 disabled:bg-slate-200"
-                    />
-                </div>
-                
-                <div className="mb-4">
-                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1">GST Rate (%)</label>
-                    <input 
-                        type="number" 
-                        value={formData.gstRate || 0}
-                        onChange={e => {
-                             const val = parseFloat(e.target.value);
-                             if (formData.registrySnapshot) {
-                                 // Update both state and recalc vector
-                                 setFormData(prev => ({
-                                     ...prev,
-                                     gstRate: val,
-                                     registrySnapshot: { ...prev.registrySnapshot!, gst: val },
-                                     amountVector: prev.amountVector ? calculateVectorFromSnapshot(prev.amountVector, prev.registrySnapshot!, val) : prev.amountVector
-                                 }));
-                             } else {
-                                 handleChange('gstRate', val);
-                             }
-                        }}
-                        disabled={formData.isLocked} 
-                        className="w-full bg-white border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 disabled:opacity-50 disabled:bg-slate-100"
-                    />
-                </div>
-
+          {/* GROUP 4: FLAGGING */}
+          <div className={`mb-6 bg-white p-4 rounded-lg border border-slate-200 transition-opacity ${formData.isLocked ? 'opacity-70 pointer-events-none' : ''}`}>
+             <h3 className="font-bold text-slate-700 mb-3 text-sm uppercase flex items-center gap-2 border-b border-slate-200 pb-2">
+                <CheckSquare className="w-4 h-4 text-indigo-600"/> Flagging
+             </h3>
+             <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
                 {renderBoolean("Depreciable", "depreciable")}
                 {renderBoolean("Limit Depr. to Mine Life", "depreciateToMineLife", !formData.depreciable)} 
                 {renderBoolean("Replacement Allowed", "replacementAllowed", isREC)}
                 {renderBoolean("Registry Selectable", "registrySelectable", isREC)}
                 {renderBoolean("ITC Eligible", "itcEligible", isREC)}
              </div>
-
-             {/* Registry Button Logic */}
-             {formData.registrySelectable && !formData.isLocked && (
-                 <div className="md:col-span-3 mt-2">
-                     <button 
-                        onClick={() => setShowRegistryModal(true)}
-                        disabled={!isRegistryValid}
-                        className={`flex items-center gap-2 w-full justify-center p-3 border-2 border-dashed rounded-lg transition-colors ${formData.registrySnapshot ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-indigo-300 text-indigo-600 hover:bg-indigo-50'}`}
-                     >
-                        <Database className="w-4 h-4" />
-                        {formData.registrySnapshot ? 
-                            `Selected: ${formData.registrySnapshot.name} (${formData.registrySnapshot.code})` : 
-                            (isRegistryValid ? "Select from Asset Registry" : "Invalid Classification for Registry")
-                        }
-                     </button>
-                 </div>
-             )}
           </div>
 
           {/* Freeze Controls */}
@@ -781,7 +777,7 @@ export const CapitalForm: React.FC<CapitalFormProps> = ({
                     <h3 className="text-xl font-bold text-slate-800">Select Registry Asset</h3>
                     <p className="text-sm text-slate-500">Choose equipment to snapshot parameters.</p>
                 </div>
-                <button onClick={() => setShowRegistryModal(false)} className="p-2 hover:bg-slate-100 rounded-full">
+                <button onClick={() => setShowRegistryModal(false)} className="p-2 hover:bg-slate-100 rounded-full" aria-label="Close modal">
                     <X className="w-6 h-6 text-slate-500" />
                 </button>
             </div>

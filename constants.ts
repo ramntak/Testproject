@@ -1,4 +1,5 @@
 
+
 import { CapitalPurpose, HEMMRegistryItem } from "./types";
 
 export const PROJECT_START_YEAR = 1;
@@ -18,6 +19,11 @@ export const DEFAULT_HEADS = [
   'Washery',
   'Revenue Expenditure Capitalized',
   'Other'
+];
+
+export const DEFAULT_PLANT_MACHINERY_HEADS = [
+    'Plant & Machinery'
+    
 ];
 
 // Changed from Array to Map for Dependency
