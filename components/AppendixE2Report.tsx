@@ -64,15 +64,33 @@ export const AppendixE2Report: React.FC<Props> = ({ items, structure, project })
             }
         });
 
-        // Calculate Depreciation for this group
-        // We use the service which handles ITC logic and life capping
-        const deprVector = calculateDepreciation(subItems, modelLife);
-        const totalDepr = Object.values(deprVector).reduce((a, b) => a + b, 0);
+        // 1. Standard Depreciation (Initial + Replacement) from Service
+        const standardDeprVector = calculateDepreciation(subItems, modelLife);
+        let totalDepr = Object.values(standardDeprVector).reduce((a, b) => a + b, 0);
+
+        // 2. Existing Asset Depreciation (Manual Calculation for Year 0)
+        // Since the financial engine skips Year 0, we calculate its depreciation here
+        // to ensure the "Residual Value" correctly accounts for the write-off of existing assets.
+        subItems.forEach(item => {
+            const y0 = item.amountVector.find(v => v.year === 0);
+            if (y0 && y0.amount > 0 && item.depreciable && item.life > 0) {
+                const base = y0.amount; // Net Block is assumed to be the depreciable base
+                const annualDepr = base / item.life;
+                
+                // Depreciate over the project life, capped by asset life
+                // Assuming existing assets start depreciating from Year 1
+                let effectiveLife = Math.min(item.life, modelLife);
+                if (item.depreciateToMineLife) {
+                    effectiveLife = Math.min(effectiveLife, modelLife);
+                }
+                
+                totalDepr += (annualDepr * effectiveLife);
+            }
+        });
 
         const totalInv = initial + replacement;
-        // Formula derived from image: Residual = (Initial + Replacement) - Total Depreciation
-        // Note: Existing is excluded from positive side, but its depreciation is included in Total Depr, 
-        // leading to negative residual for existing-heavy items.
+        // Formula derived from requirement: Residual = Total Capital Investment (New) - Total Depreciation (Old + New)
+        // Note: This often results in a negative residual equal to the written-down existing assets if New Assets are fully depreciated.
         const residual = totalInv - totalDepr;
 
         return {
